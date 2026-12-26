@@ -11,6 +11,7 @@ import type {
 } from '@trading-board/shared';
 import { config, validateBridgeUrl } from '../config.js';
 import { chanlunPlugin } from './builtins/chanlun.js';
+import { resonancePlugin } from './builtins/resonance.js';
 import { smcPlugin } from './builtins/smc.js';
 import { runHttpBridgeStrategy } from './httpBridge.js';
 import { loadLocalJsStrategies } from './localLoader.js';
@@ -33,7 +34,7 @@ interface PersistedCustomStrategy {
 }
 
 export class StrategyRegistry {
-  private builtins: StrategyPlugin[] = [chanlunPlugin, smcPlugin];
+  private builtins: StrategyPlugin[] = [chanlunPlugin, smcPlugin, resonancePlugin];
   private localPlugins: StrategyPlugin[] = [];
   private customPlugins = new Map<string, StrategyPlugin>();
   private persistedCustom: PersistedCustomStrategy[] = [];
