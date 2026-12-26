@@ -130,7 +130,7 @@ export class StrategyRegistry {
     ];
   }
 
-  private getPlugin(id: string): StrategyPlugin | undefined {
+  getPlugin(id: string): StrategyPlugin | undefined {
     return (
       this.builtins.find((p) => p.meta.id === id) ??
       this.localPlugins.find((p) => p.meta.id === id) ??

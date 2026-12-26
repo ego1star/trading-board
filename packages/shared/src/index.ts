@@ -152,6 +152,8 @@ export interface StrategyMarker {
   textColor?: string;
   shape?: 'tag' | 'arrow_up' | 'arrow_down' | 'circle';
   group?: string;
+  /** 可选结构化交易方向，供告警推送与回测引擎精确识别 */
+  signal?: 'buy' | 'sell';
 }
 
 /** 绘图原语 4：连续曲线（如 Pine Script plot()、Vegas 隧道、SuperTrend） */
@@ -204,6 +206,209 @@ export interface ImportBridgeRequest {
   description?: string;
   endpointUrl: string;
   category?: StrategyCategory;
+}
+
+// ===== 后台告警监控与 Webhook 推送协议 =====
+
+export type WebhookChannelKind = 'feishu' | 'bark' | 'generic';
+
+export interface WebhookChannel {
+  id: string;
+  name: string;
+  kind: WebhookChannelKind;
+  /** 飞书机器人 Webhook URL / Bark 推送地址 / 通用 POST URL */
+  url: string;
+  /** 可选：飞书加签密钥或通用 Webhook Bearer Token */
+  secret?: string;
+  enabled: boolean;
+  createdAt: number;
+}
+
+export interface AlertRule {
+  id: string;
+  name: string;
+  market: MarketType;
+  symbol: string;
+  interval: IntervalKey;
+  strategyIds: string[];
+  channelIds: string[];
+  direction: 'both' | 'buy' | 'sell';
+  cooldownMinutes: number;
+  enabled: boolean;
+  createdAt: number;
+  lastCheckedAt?: number;
+  lastTriggeredAt?: number;
+  lastError?: string;
+}
+
+export interface AlertLogEntry {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  channelId: string;
+  channelName: string;
+  channelKind: WebhookChannelKind;
+  market: MarketType;
+  symbol: string;
+  interval: IntervalKey;
+  strategyId: string;
+  strategyName: string;
+  signal: 'buy' | 'sell';
+  signalText: string;
+  price: number;
+  barTimestamp: number;
+  sentAt: number;
+  success: boolean;
+  error?: string;
+}
+
+export interface AlertsStateResponse {
+  watcherRunning: boolean;
+  channels: WebhookChannel[];
+  rules: AlertRule[];
+  logs: AlertLogEntry[];
+}
+
+export interface CreateWebhookChannelRequest {
+  name: string;
+  kind: WebhookChannelKind;
+  url: string;
+  secret?: string;
+  enabled?: boolean;
+}
+
+export interface CreateAlertRuleRequest {
+  name: string;
+  market: MarketType;
+  symbol: string;
+  interval: IntervalKey;
+  strategyIds: string[];
+  channelIds: string[];
+  direction?: 'both' | 'buy' | 'sell';
+  cooldownMinutes?: number;
+  enabled?: boolean;
+}
+
+export interface TestWebhookRequest {
+  channelId?: string;
+  kind?: WebhookChannelKind;
+  url?: string;
+  secret?: string;
+}
+
+// ===== 内置历史回测协议 =====
+
+export interface BacktestRequest {
+  market: MarketType;
+  symbol: string;
+  interval: IntervalKey;
+  strategyId: string;
+  params?: StrategyParamValues;
+  /** 拉取历史 K 线根数（120 ~ 2000，默认 600） */
+  barCount?: number;
+  /** 初始资金（默认 10000） */
+  initialCapital?: number;
+  /** 单边手续费率百分比，例如 0.1 表示 0.1% */
+  feeRatePct?: number;
+  /** 单边滑点百分比，例如 0.05 表示 0.05% */
+  slippagePct?: number;
+  /** 固定止损百分比（可选，例如 3 表示 -3%） */
+  stopLossPct?: number;
+  /** 固定止盈百分比（可选，例如 6 表示 +6%） */
+  takeProfitPct?: number;
+  /** 仓位占比百分比（10 ~ 100，默认 100） */
+  positionSizePct?: number;
+  /** 是否允许做空（默认 false，仅做多） */
+  allowShort?: boolean;
+  /** 严格逐根推进模式（防未来函数，适合缠论/SMC） */
+  walkForward?: boolean;
+  /** 美股是否包含盘前盘后 */
+  extendedHours?: boolean;
+}
+
+export interface BacktestTrade {
+  id: number;
+  side: 'long' | 'short';
+  entryTime: number;
+  entryPrice: number;
+  exitTime: number;
+  exitPrice: number;
+  quantity: number;
+  pnl: number;
+  pnlPct: number;
+  fee: number;
+  entryReason: string;
+  exitReason: 'signal' | 'stop_loss' | 'take_profit' | 'end_of_test';
+}
+
+export interface BacktestEquityPoint {
+  timestamp: number;
+  equity: number;
+  drawdownPct: number;
+}
+
+export interface BacktestMetrics {
+  initialCapital: number;
+  finalEquity: number;
+  totalReturnPct: number;
+  buyAndHoldReturnPct: number;
+  maxDrawdownPct: number;
+  winRatePct: number;
+  profitFactor: number;
+  sharpeRatio: number;
+  totalTrades: number;
+  winningTrades: number;
+  losingTrades: number;
+  avgWinPct: number;
+  avgLossPct: number;
+  totalFees: number;
+}
+
+export interface BacktestResponse {
+  market: MarketType;
+  symbol: string;
+  interval: IntervalKey;
+  strategyId: string;
+  strategyName: string;
+  provider: string;
+  walkForward: boolean;
+  barsTested: number;
+  startTime: number;
+  endTime: number;
+  durationMs: number;
+  metrics: BacktestMetrics;
+  equityCurve: BacktestEquityPoint[];
+  trades: BacktestTrade[];
+  /** 可直接叠加回放到主 K 线图的开平仓标注与连线 */
+  replayOverlay: StrategyAnalysisResult;
+  warnings?: string[];
+}
+
+/** 从任意策略产出的 StrategyMarker 识别标准化买/卖方向 */
+export function classifyMarkerSignal(marker: StrategyMarker): 'buy' | 'sell' | null {
+  if (marker.signal === 'buy' || marker.signal === 'sell') {
+    return marker.signal;
+  }
+  const t = (marker.text ?? '').trim().toUpperCase();
+  if (!t) return null;
+
+  // 优先匹配明确的卖出/平多/做空语义
+  if (
+    /\b(1S|2S|3S|SELL|SHORT|EXIT\s*L)\b/.test(t) ||
+    /(一卖|二卖|三卖|共振卖|卖出|做空|死叉|下破|跌破|看空)/.test(t)
+  ) {
+    return 'sell';
+  }
+
+  // 匹配买入/做多/平空语义
+  if (
+    /\b(1B|2B|3B|BUY|LONG|EXIT\s*S)\b/.test(t) ||
+    /(一买|二买|三买|共振买|买入|做多|金叉|上穿|突破|看多)/.test(t)
+  ) {
+    return 'buy';
+  }
+
+  return null;
 }
 
 // ===== WebSocket 通信协议 =====
