@@ -25,6 +25,8 @@ import type { MarketAdapter } from './adapters/types.js';
 import { getSymbolInfo, listLocalSymbols, registerSymbol } from './symbols.js';
 import { MarketWsHub } from './wsHub.js';
 import { StrategyRegistry } from './strategies/registry.js';
+import { AlertService, registerAlertRoutes } from './alerts/alertService.js';
+import { registerBacktestRoutes } from './backtest/backtestEngine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIST_DIR = path.resolve(__dirname, '../../web/dist');
@@ -44,6 +46,9 @@ const adapters: Record<MarketType, MarketAdapter> = {
 
 const strategyRegistry = new StrategyRegistry();
 await strategyRegistry.init();
+
+const alertService = new AlertService(adapters, strategyRegistry);
+await alertService.init();
 
 // ===== 健康检查与系统状态 =====
 app.get('/api/status', async (): Promise<SystemStatusResponse> => {
@@ -254,6 +259,10 @@ app.post<{ Body: RunStrategiesRequest }>(
   },
 );
 
+// ===== 后台告警监控 / Webhook 推送与历史回测 API =====
+registerAlertRoutes(app, alertService);
+registerBacktestRoutes(app, adapters, strategyRegistry);
+
 // ===== 生产一体化静态前端托管（自动检测 apps/web/dist） =====
 const hasWebDist =
   config.serveStatic && fs.existsSync(path.join(WEB_DIST_DIR, 'index.html'));
@@ -277,6 +286,7 @@ if (hasWebDist) {
 const wsHub = new MarketWsHub(app.server, adapters);
 
 await app.listen({ port: config.port, host: config.host });
+alertService.start();
 console.log(
   `[TradingBoard Server] Listening on http://${config.host}:${config.port} ` +
     `(Crypto: ${cryptoAdapter.providerName} | US Stocks: ${usStockAdapter.providerName}` +
@@ -284,6 +294,7 @@ console.log(
 );
 
 const shutdown = async () => {
+  alertService.stop();
   wsHub.close();
   cryptoAdapter.close();
   usStockAdapter.close();

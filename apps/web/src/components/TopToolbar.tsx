@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  Bell,
   Camera,
   CandlestickChart,
   Check,
   Clock,
+  FlaskConical,
   Layers,
   Loader2,
   PanelRightClose,
@@ -73,6 +75,11 @@ export function TopToolbar({ onScreenshot }: TopToolbarProps) {
   const strategyPanelOpen = useBoardStore((s) => s.strategyPanelOpen);
   const setStrategyPanelOpen = useBoardStore((s) => s.setStrategyPanelOpen);
   const strategiesComputing = useBoardStore((s) => s.strategiesComputing);
+  const alertPanelOpen = useBoardStore((s) => s.alertPanelOpen);
+  const setAlertPanelOpen = useBoardStore((s) => s.setAlertPanelOpen);
+  const backtestPanelOpen = useBoardStore((s) => s.backtestPanelOpen);
+  const setBacktestPanelOpen = useBoardStore((s) => s.setBacktestPanelOpen);
+  const backtestOverlay = useBoardStore((s) => s.backtestOverlay);
   const quote = useBoardStore((s) => s.quotes[s.activeSymbol.id]);
 
   const [openMenu, setOpenMenu] = useState<'style' | 'indicator' | 'tz' | null>(null);
@@ -262,7 +269,7 @@ export function TopToolbar({ onScreenshot }: TopToolbarProps) {
         {/* 策略插件抽屉按钮 */}
         <button
           onClick={() => setStrategyPanelOpen(!strategyPanelOpen)}
-          title="打开/关闭插拔式看盘策略（缠论 / SMC / Pine Script / Python桥）"
+          title="打开/关闭插拔式看盘策略（缠论 / SMC / 共振 / SuperTrend / Pine / Python桥）"
           className={`flex items-center gap-1.5 rounded px-2 py-1.5 transition-colors ${
             strategyPanelOpen || enabledStrategyIds.length > 0
               ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/35 hover:bg-indigo-500/30'
@@ -280,6 +287,37 @@ export function TopToolbar({ onScreenshot }: TopToolbarProps) {
               {enabledStrategyIds.length}
             </span>
           )}
+        </button>
+
+        {/* 历史回测抽屉按钮 */}
+        <button
+          onClick={() => setBacktestPanelOpen(!backtestPanelOpen)}
+          title="历史数据回测与资金曲线回放"
+          className={`flex items-center gap-1.5 rounded px-2 py-1.5 transition-colors ${
+            backtestPanelOpen || backtestOverlay
+              ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/35 hover:bg-emerald-500/30'
+              : 'text-[#9aa4b8] hover:bg-[#1d2436] hover:text-white'
+          }`}
+        >
+          <FlaskConical className="h-3.5 w-3.5" />
+          <span>回测</span>
+          {backtestOverlay && (
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          )}
+        </button>
+
+        {/* Webhook 预警推送抽屉按钮 */}
+        <button
+          onClick={() => setAlertPanelOpen(!alertPanelOpen)}
+          title="后台监控与飞书 / Bark / Webhook 手机推送"
+          className={`flex items-center gap-1.5 rounded px-2 py-1.5 transition-colors ${
+            alertPanelOpen
+              ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/35 hover:bg-amber-500/30'
+              : 'text-[#9aa4b8] hover:bg-[#1d2436] hover:text-white'
+          }`}
+        >
+          <Bell className="h-3.5 w-3.5" />
+          <span>预警</span>
         </button>
 
         {/* 美股盘前盘后开关 */}

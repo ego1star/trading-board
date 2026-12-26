@@ -186,11 +186,14 @@ interface BoardState {
   drawingsVisible: boolean;
   magnetMode: boolean;
 
-  // ===== 策略插件状态（持久化开关与参数） =====
+  // ===== 策略 / 预警 / 回测抽屉状态 =====
   enabledStrategyIds: string[];
   strategyParams: Record<string, StrategyParamValues>;
   strategyPanelOpen: boolean;
   strategyImportOpen: boolean;
+  alertPanelOpen: boolean;
+  backtestPanelOpen: boolean;
+  backtestOverlay: StrategyAnalysisResult | null;
 
   // ===== 运行期瞬态状态 =====
   strategies: StrategyMeta[];
@@ -248,6 +251,9 @@ interface BoardState {
   setStrategiesComputing: (computing: boolean) => void;
   setStrategyPanelOpen: (open: boolean) => void;
   setStrategyImportOpen: (open: boolean) => void;
+  setAlertPanelOpen: (open: boolean) => void;
+  setBacktestPanelOpen: (open: boolean) => void;
+  setBacktestOverlay: (overlay: StrategyAnalysisResult | null) => void;
 }
 
 export const useBoardStore = create<BoardState>()(
@@ -272,6 +278,9 @@ export const useBoardStore = create<BoardState>()(
       strategyParams: {},
       strategyPanelOpen: false,
       strategyImportOpen: false,
+      alertPanelOpen: false,
+      backtestPanelOpen: false,
+      backtestOverlay: null,
 
       strategies: [],
       strategyResults: {},
@@ -285,7 +294,7 @@ export const useBoardStore = create<BoardState>()(
       quotes: {},
       systemStatus: null,
 
-      setActiveSymbol: (symbol) => set({ activeSymbol: symbol }),
+      setActiveSymbol: (symbol) => set({ activeSymbol: symbol, backtestOverlay: null }),
       updateActiveSymbolMeta: (patch) =>
         set((state) => {
           const updated = { ...state.activeSymbol, ...patch };
@@ -296,7 +305,7 @@ export const useBoardStore = create<BoardState>()(
             ),
           };
         }),
-      setInterval: (interval) => set({ interval }),
+      setInterval: (interval) => set({ interval, backtestOverlay: null }),
       addToWatchlist: (symbol) =>
         set((state) => {
           if (state.watchlist.some((item) => item.id === symbol.id)) return state;
@@ -439,8 +448,26 @@ export const useBoardStore = create<BoardState>()(
           return { strategyResults: map };
         }),
       setStrategiesComputing: (strategiesComputing) => set({ strategiesComputing }),
-      setStrategyPanelOpen: (strategyPanelOpen) => set({ strategyPanelOpen }),
+      setStrategyPanelOpen: (strategyPanelOpen) =>
+        set(
+          strategyPanelOpen
+            ? { strategyPanelOpen: true, alertPanelOpen: false, backtestPanelOpen: false }
+            : { strategyPanelOpen: false },
+        ),
       setStrategyImportOpen: (strategyImportOpen) => set({ strategyImportOpen }),
+      setAlertPanelOpen: (alertPanelOpen) =>
+        set(
+          alertPanelOpen
+            ? { alertPanelOpen: true, strategyPanelOpen: false, backtestPanelOpen: false }
+            : { alertPanelOpen: false },
+        ),
+      setBacktestPanelOpen: (backtestPanelOpen) =>
+        set(
+          backtestPanelOpen
+            ? { backtestPanelOpen: true, strategyPanelOpen: false, alertPanelOpen: false }
+            : { backtestPanelOpen: false },
+        ),
+      setBacktestOverlay: (backtestOverlay) => set({ backtestOverlay }),
     }),
     {
       name: 'trading-board-workspace-v2',

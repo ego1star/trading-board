@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { AlertDrawer } from './components/AlertDrawer';
+import { BacktestDrawer } from './components/BacktestDrawer';
 import { ChartCanvas, type ChartCanvasHandle } from './components/ChartCanvas';
 import { DrawingSidebar } from './components/DrawingSidebar';
 import { StatusBar } from './components/StatusBar';
@@ -24,6 +26,12 @@ export function App() {
   const mergeQuotes = useBoardStore((s) => s.mergeQuotes);
   const setSystemStatus = useBoardStore((s) => s.setSystemStatus);
   const setStrategies = useBoardStore((s) => s.setStrategies);
+  const alertPanelOpen = useBoardStore((s) => s.alertPanelOpen);
+  const setAlertPanelOpen = useBoardStore((s) => s.setAlertPanelOpen);
+  const backtestPanelOpen = useBoardStore((s) => s.backtestPanelOpen);
+  const setBacktestPanelOpen = useBoardStore((s) => s.setBacktestPanelOpen);
+  const backtestOverlay = useBoardStore((s) => s.backtestOverlay);
+  const setBacktestOverlay = useBoardStore((s) => s.setBacktestOverlay);
 
   // 需要订阅报价的全部标的（自选列表 + 当前正在看的标的）
   const watchedIds = useMemo(() => {
@@ -80,6 +88,16 @@ export function App() {
         <ChartCanvas ref={chartRef} />
 
         <StrategyDrawer />
+        <AlertDrawer
+          open={alertPanelOpen}
+          onClose={() => setAlertPanelOpen(false)}
+        />
+        <BacktestDrawer
+          open={backtestPanelOpen}
+          onClose={() => setBacktestPanelOpen(false)}
+          onApplyOverlay={setBacktestOverlay}
+          activeOverlay={backtestOverlay}
+        />
         <WatchlistPanel />
       </main>
 

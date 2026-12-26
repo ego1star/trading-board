@@ -356,6 +356,8 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle>(function ChartCanvas(_,
   const magnetMode = useBoardStore((s) => s.magnetMode);
   const enabledStrategyIds = useBoardStore((s) => s.enabledStrategyIds);
   const strategyParams = useBoardStore((s) => s.strategyParams);
+  const strategyResults = useBoardStore((s) => s.strategyResults);
+  const backtestOverlay = useBoardStore((s) => s.backtestOverlay);
 
   const [barsRevision, setBarsRevision] = useState(0);
 
@@ -784,13 +786,12 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle>(function ChartCanvas(_,
     });
   }, [drawingsVisible, magnetMode]);
 
-  // 8. 自动运行并渲染已启用的插拔式策略（缠论 / SMC / Pine / 本地JS / Python桥）
+  // 8. 自动运行已启用的插拔式策略（缠论 / SMC / 共振 / SuperTrend / Pine / Python桥）
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
 
     if (enabledStrategyIds.length === 0) {
-      clearStrategyOverlays(chart);
       useBoardStore.getState().setStrategyResults([]);
       useBoardStore.getState().setStrategiesComputing(false);
       return;
@@ -798,7 +799,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle>(function ChartCanvas(_,
 
     const rawList = chart.getDataList();
     if (rawList.length < 5) {
-      clearStrategyOverlays(chart);
+      useBoardStore.getState().setStrategyResults([]);
       return;
     }
 
@@ -832,7 +833,6 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle>(function ChartCanvas(_,
       .then((res) => {
         if (ctrl.signal.aborted || chartRef.current !== chart) return;
         useBoardStore.getState().setStrategyResults(res.results);
-        renderStrategyResultsOnChart(chart, res.results);
       })
       .catch((err) => {
         if ((err as Error).name !== 'AbortError') {
@@ -856,6 +856,26 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle>(function ChartCanvas(_,
     activeSymbol.symbol,
     interval,
   ]);
+
+  // 9. 统一渲染策略结果与回测回放图层（互不覆盖）
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    if (chart.getDataList().length < 5) {
+      clearStrategyOverlays(chart);
+      return;
+    }
+
+    const combined = [
+      ...Object.values(strategyResults),
+      ...(backtestOverlay ? [backtestOverlay] : []),
+    ];
+    if (combined.length === 0) {
+      clearStrategyOverlays(chart);
+      return;
+    }
+    renderStrategyResultsOnChart(chart, combined);
+  }, [barsRevision, strategyResults, backtestOverlay]);
 
   return (
     <div className="relative flex-1 overflow-hidden bg-[#0d1017]">
