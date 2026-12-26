@@ -73,6 +73,7 @@ export function App() {
       <main className="flex min-h-0 flex-1 overflow-hidden">
         <DrawingSidebar
           onSelectTool={(name) => chartRef.current?.startDrawing(name)}
+          onCancelDrawing={() => chartRef.current?.cancelDrawing()}
           onClearDrawings={() => chartRef.current?.clearDrawings()}
         />
 

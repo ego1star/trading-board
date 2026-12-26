@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type {
   BarData,
   ImportBridgeRequest,
@@ -10,6 +9,7 @@ import type {
   StrategyMeta,
   StrategyParamValues,
 } from '@trading-board/shared';
+import { config, validateBridgeUrl } from '../config.js';
 import { chanlunPlugin } from './builtins/chanlun.js';
 import { smcPlugin } from './builtins/smc.js';
 import { runHttpBridgeStrategy } from './httpBridge.js';
@@ -17,12 +17,8 @@ import { loadLocalJsStrategies } from './localLoader.js';
 import { runPineScript } from './pineRunner.js';
 import type { StrategyExecutionContext, StrategyPlugin } from './types.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// 无论是 src/ 运行还是 dist/ 运行，仓库根目录均在向上 4 级
-const REPO_ROOT = path.resolve(__dirname, '../../../..');
-const LOCAL_STRATEGIES_DIR =
-  process.env.STRATEGIES_DIR || path.join(REPO_ROOT, 'strategies');
-const DATA_DIR = process.env.DATA_DIR || path.join(REPO_ROOT, 'data');
+const LOCAL_STRATEGIES_DIR = config.strategiesDir;
+const DATA_DIR = config.dataDir;
 const CUSTOM_STORE_FILE = path.join(DATA_DIR, 'custom-strategies.json');
 
 interface PersistedCustomStrategy {
@@ -187,15 +183,7 @@ export class StrategyRegistry {
     const name = req.name.trim();
     const endpointUrl = req.endpointUrl.trim();
     if (!name) throw new Error('策略名称不能为空');
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(endpointUrl);
-    } catch {
-      throw new Error('请输入合法的 HTTP/HTTPS 接口地址');
-    }
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      throw new Error('仅支持 http:// 或 https:// 协议');
-    }
+    const parsedUrl = validateBridgeUrl(endpointUrl);
 
     const id = `bridge:${crypto.randomBytes(4).toString('hex')}`;
     this.persistedCustom.push({

@@ -30,7 +30,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIST_DIR = path.resolve(__dirname, '../../web/dist');
 
 const app = Fastify({ logger: false, bodyLimit: 5 * 1024 * 1024 });
-await app.register(cors, { origin: true });
+await app.register(cors, { origin: config.corsOrigin });
 
 const cryptoAdapter = new OkxCryptoAdapter();
 const usStockAdapter: MarketAdapter = config.useAlpaca

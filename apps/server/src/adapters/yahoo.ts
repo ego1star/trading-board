@@ -107,7 +107,7 @@ interface PollSub {
   lastSignature: string;
 }
 
-function aggregateBarsTo4h(hourlyBars: BarData[]): BarData[] {
+export function aggregateBarsTo4h(hourlyBars: BarData[]): BarData[] {
   const bucketMs = 4 * 3_600_000;
   const buckets = new Map<number, BarData>();
 
@@ -409,7 +409,13 @@ export class YahooUsStockAdapter implements MarketAdapter {
           const nowSec = Math.floor(Date.now() / 1000);
           // 仅拉取最近极短窗口用于刷新最后一根 K 线
           const lookbackSec =
-            interval === '1d' || interval === '1w' ? 14 * 86400 : 2 * 86400;
+            interval === '1w'
+              ? 35 * 86400
+              : interval === '1d'
+                ? 14 * 86400
+                : interval === '4h'
+                  ? 5 * 86400
+                  : 2 * 86400;
           const result = await this.fetchYahooChart(sym, {
             interval: spec.yahooInterval,
             period1: String(nowSec - lookbackSec),
@@ -420,8 +426,9 @@ export class YahooUsStockAdapter implements MarketAdapter {
           const q = result.indicators?.quote?.[0];
           if (!q || timestamps.length === 0) return;
 
+          const tailCount = spec.aggregate4h ? 32 : 8;
           let bars: BarData[] = [];
-          for (let i = Math.max(0, timestamps.length - 8); i < timestamps.length; i++) {
+          for (let i = Math.max(0, timestamps.length - tailCount); i < timestamps.length; i++) {
             const o = q.open?.[i];
             const h = q.high?.[i];
             const l = q.low?.[i];

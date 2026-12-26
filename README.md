@@ -1,7 +1,7 @@
 # TradingBoard — 美股 & 加密看盘工作台（支持插拔式开源策略）
 
 基于 **KLineChart v10 + React 19 + TypeScript + Fastify + PineTS** 的纯看盘分析工作台。
-专注高信息密度的行情与结构可视化（不绑交易下单），支持 **Linux x64** 与 **Windows** 跨平台部署，适合托管在私有 GitLab 仓库中长期迭代。
+专注高信息密度的行情与结构可视化（不绑交易下单），支持 **Linux x64** 与 **Windows** 跨平台部署，内置 GitHub Actions 与 GitLab CI 流水线。
 
 ---
 
@@ -40,7 +40,8 @@ trading-board/
 │   └── windows/                # Windows 生产模式一键启动脚本
 ├── Dockerfile                  # Linux x64 / Windows Docker 多阶段生产镜像
 ├── docker-compose.yml          # 容器一键编排（含可选 Python 策略桥 sidecar）
-└── .gitlab-ci.yml              # GitLab CI 自动类型检查、构建与镜像发布流水线
+├── .github/workflows/ci.yml    # GitHub Actions 自动类型检查、测试与构建流水线
+└── .gitlab-ci.yml              # GitLab CI 自动类型检查、测试、构建与镜像发布流水线
 ```
 
 ---
@@ -75,18 +76,17 @@ chmod +x deploy/linux/install-and-run.sh
 
 ---
 
-## 推送到 GitLab 私有仓库
+## CI 与仓库维护
 
-项目已配置好 `.gitignore`（自动忽略 `.env`、`node_modules`、`dist` 与本地运行时导入数据）、`.gitattributes`（保证 `.sh` 恒为 LF、`.cmd` 恒为 CRLF，跨平台不炸脚本）和 `.gitlab-ci.yml`。
+项目已配置好 `.gitignore`（自动忽略 `.env`、`node_modules`、`dist` 与本地运行时导入数据）、`.gitattributes`（保证 `.sh` / `.yml` 恒为 LF、`.cmd` 恒为 CRLF，跨平台不炸脚本），并同时提供：
 
-在项目根目录执行：
+- **GitHub Actions** ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))：推送或 PR 到 `main` 时自动在 `Node 22` 中执行 `npm ci` → `npm run typecheck` → `npm test` → `npm run build`。
+- **GitLab CI** ([`.gitlab-ci.yml`](./.gitlab-ci.yml))：镜像同步至私有 GitLab 时同样执行完整校验，打 Tag（如 `git tag v0.2.0 && git push --tags`）后可手动触发 `docker_release` 构建 `linux/amd64` 镜像。
+
+常用开发校验命令：
 
 ```bash
-git init -b main
-git add .
-git commit -m "feat: initial TradingBoard with pluggable strategies (Chanlun, SMC, PineTS, Python bridge)"
-git remote add origin <你的私有 GitLab 仓库地址，例如 git@gitlab.com:your-group/trading-board.git>
-git push -u origin main
+npm run typecheck   # 全工作区 TypeScript 静态类型检查
+npm test            # 运行后端核心策略与适配器单元测试
+npm run build       # 构建 shared / server / web 生产产物
 ```
-
-推送后，GitLab CI 会自动在 `node:22-alpine` 中执行 `npm ci && npm run typecheck && npm run build` 校验仓库完整性；打 Tag（如 `git tag v0.2.0 && git push --tags`）时可手动触发 `docker_release` 任务构建 `linux/amd64` 镜像。

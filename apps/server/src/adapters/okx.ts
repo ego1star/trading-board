@@ -95,7 +95,7 @@ export class OkxCryptoAdapter implements MarketAdapter {
     const res = await fetch(`${OKX_REST_BASE}${path}`, {
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'TradingBoard/0.1',
+        'User-Agent': 'TradingBoard/0.2',
       },
       signal: AbortSignal.timeout(10_000),
     });
@@ -159,7 +159,9 @@ export class OkxCryptoAdapter implements MarketAdapter {
   async fetchKlines(params: FetchKlinesParams): Promise<FetchKlinesResult> {
     const instId = params.symbol.toUpperCase();
     const okxBar = OKX_BAR_MAP[params.interval];
-    const limit = Math.min(Math.max(params.limit ?? 260, 10), 300);
+    // OKX /history-candles 单次最大 limit 为 100，/candles 为 300
+    const maxLimit = params.before ? 100 : 300;
+    const limit = Math.min(Math.max(params.limit ?? 260, 10), maxLimit);
 
     // 注意：OKX API 的 `after` 参数表示“返回时间戳早于该值的历史记录”
     const qs = new URLSearchParams({
@@ -193,7 +195,7 @@ export class OkxCryptoAdapter implements MarketAdapter {
 
     return {
       bars,
-      hasMore: raw.length >= Math.min(limit, 100),
+      hasMore: raw.length >= limit,
       provider: this.providerName,
     };
   }

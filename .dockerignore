@@ -4,7 +4,8 @@ node_modules
 .git
 .env
 .env.*
-data/*.json
+data/*
+!data/.gitkeep
 *.log
 python-bridges/__pycache__
 python-bridges/.venv

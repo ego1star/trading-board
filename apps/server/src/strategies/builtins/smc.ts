@@ -96,7 +96,8 @@ export const smcPlugin: StrategyPlugin = {
     const onlyActiveZones = Boolean(params.onlyActiveZones);
 
     const lines: StrategyLine[] = [];
-    const zones: StrategyZone[] = [];
+    const obZones: StrategyZone[] = [];
+    const fvgZones: StrategyZone[] = [];
     const markers: StrategyMarker[] = [];
 
     if (bars.length < swingLength * 2 + 5) {
@@ -106,7 +107,7 @@ export const smcPlugin: StrategyPlugin = {
         computedAt: Date.now(),
         durationMs: 0,
         lines,
-        zones,
+        zones: [],
         markers,
         plots: [],
         summary: { 状态: 'K 线数量不足' },
@@ -183,7 +184,7 @@ export const smcPlugin: StrategyPlugin = {
             }
             if (!onlyActiveZones || mitigatedAt === null) {
               obCount++;
-              zones.push({
+              obZones.push({
                 id: `smc_ob_bull_${obIdx}`,
                 startTime: obBar.timestamp,
                 endTime: mitigatedAt ?? lastBarTime,
@@ -246,7 +247,7 @@ export const smcPlugin: StrategyPlugin = {
             }
             if (!onlyActiveZones || mitigatedAt === null) {
               obCount++;
-              zones.push({
+              obZones.push({
                 id: `smc_ob_bear_${obIdx}`,
                 startTime: obBar.timestamp,
                 endTime: mitigatedAt ?? lastBarTime,
@@ -289,7 +290,7 @@ export const smcPlugin: StrategyPlugin = {
           }
           if (!onlyActiveZones || filledAt === null) {
             fvgCount++;
-            zones.push({
+            fvgZones.push({
               id: `smc_fvg_bull_${i}`,
               startTime: bars[i - 1]!.timestamp,
               endTime: filledAt ?? lastBarTime,
@@ -318,7 +319,7 @@ export const smcPlugin: StrategyPlugin = {
           }
           if (!onlyActiveZones || filledAt === null) {
             fvgCount++;
-            zones.push({
+            fvgZones.push({
               id: `smc_fvg_bear_${i}`,
               startTime: bars[i - 1]!.timestamp,
               endTime: filledAt ?? lastBarTime,
@@ -336,8 +337,12 @@ export const smcPlugin: StrategyPlugin = {
       }
     }
 
-    // 限制历史区间最多展示最近 18 个，保证屏幕视觉极度清爽
-    const trimmedZones = zones.slice(-18);
+    // 分别保留最近 10 个 OB 与最近 10 个 FVG，避免 FVG 数量过多把 OB 全部裁掉
+    const trimmedObZones = obZones.slice(-10);
+    const trimmedFvgZones = fvgZones.slice(-10);
+    const trimmedZones = [...trimmedObZones, ...trimmedFvgZones].sort(
+      (a, b) => a.startTime - b.startTime,
+    );
     const trimmedLines = lines.slice(-24);
 
     return {

@@ -18,6 +18,7 @@ verify_build:
   script:
     - npm ci
     - npm run typecheck
+    - npm test
     - npm run build
   artifacts:
     expire_in: 1 day

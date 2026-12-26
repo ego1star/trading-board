@@ -6,18 +6,20 @@ cd /d "%~dp0"
 
 where node >nul 2>nul
 if errorlevel 1 (
-  if exist "E:\tools\node\node.exe" (
-    set "PATH=E:\tools\node;%PATH%"
-  ) else (
-    echo [Error] 未找到 Node.js，请安装 Node.js 20+ 或确认 E:\tools\node 存在。
-    pause
-    exit /b 1
-  )
+  echo [Error] 未找到 Node.js，请安装 Node.js 20+ (https://nodejs.org/) 并确保已加入 PATH。
+  pause
+  exit /b 1
 )
 
 if not exist "node_modules" (
   echo [TradingBoard] 正在安装依赖...
-  call npm.cmd install --registry=https://registry.npmmirror.com
+  set "REG_ARG="
+  if not "%NPM_REGISTRY%"=="" set "REG_ARG=--registry=%NPM_REGISTRY%"
+  if exist "package-lock.json" (
+    call npm.cmd ci %REG_ARG%
+  ) else (
+    call npm.cmd install %REG_ARG%
+  )
   if errorlevel 1 (
     pause
     exit /b 1

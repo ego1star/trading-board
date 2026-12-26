@@ -39,11 +39,13 @@ const DRAWING_TOOLS: DrawingToolDef[] = [
 
 interface DrawingSidebarProps {
   onSelectTool: (overlayName: string) => void;
+  onCancelDrawing: () => void;
   onClearDrawings: () => void;
 }
 
 export function DrawingSidebar({
   onSelectTool,
+  onCancelDrawing,
   onClearDrawings,
 }: DrawingSidebarProps) {
   const activeDrawingTool = useBoardStore((s) => s.activeDrawingTool);
@@ -58,8 +60,8 @@ export function DrawingSidebar({
       <div className="flex flex-col items-center gap-1">
         {/* 指针 / 取消画线 */}
         <button
-          title="十字光标（取消画线）"
-          onClick={() => setActiveDrawingTool(null)}
+          title="十字光标（取消画线，Esc）"
+          onClick={onCancelDrawing}
           className={`flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
             activeDrawingTool === null
               ? 'bg-[#2962ff]/20 text-[#5c8dff]'

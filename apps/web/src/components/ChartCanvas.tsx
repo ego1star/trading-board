@@ -21,6 +21,7 @@ import {
   INTERVAL_META,
   type BarData,
   type IntervalKey,
+  type KlinesResponse,
   type MarketType,
   type SymbolInfo,
 } from '@trading-board/shared';
@@ -43,6 +44,7 @@ import { inferPrecisionFromPrice } from '../utils/format';
 
 export interface ChartCanvasHandle {
   startDrawing: (overlayName: string) => void;
+  cancelDrawing: () => void;
   clearDrawings: () => void;
   takeScreenshot: () => void;
 }
@@ -335,6 +337,12 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle>(function ChartCanvas(_,
   const subPaneMapRef = useRef<Map<SubIndicatorKey, string>>(new Map());
   const requestSeqRef = useRef(0);
   const realtimeStrategyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingDrawingIdRef = useRef<string | null>(null);
+  const prefetchedInitRef = useRef<{
+    key: string;
+    response: KlinesResponse;
+    at: number;
+  } | null>(null);
 
   const activeSymbol = useBoardStore((s) => s.activeSymbol);
   const interval = useBoardStore((s) => s.interval);
@@ -375,7 +383,10 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle>(function ChartCanvas(_,
       ...base,
       groupId: DRAWING_GROUP_ID,
       visible: latestStateRef.current.drawingsVisible,
-      onDrawEnd: ({ chart }) => {
+      onDrawEnd: ({ chart, overlay }) => {
+        if (pendingDrawingIdRef.current === overlay.id) {
+          pendingDrawingIdRef.current = null;
+        }
         useBoardStore.getState().setActiveDrawingTool(null);
         persistDrawings(chart, symbolId);
       },
@@ -383,10 +394,17 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle>(function ChartCanvas(_,
         persistDrawings(chart, symbolId);
       },
       onRightClick: ({ chart, overlay }) => {
+        if (pendingDrawingIdRef.current === overlay.id) {
+          pendingDrawingIdRef.current = null;
+          useBoardStore.getState().setActiveDrawingTool(null);
+        }
         chart.removeOverlay({ id: overlay.id });
         persistDrawings(chart, symbolId);
       },
-      onRemoved: ({ chart }) => {
+      onRemoved: ({ chart, overlay }) => {
+        if (pendingDrawingIdRef.current === overlay.id) {
+          pendingDrawingIdRef.current = null;
+        }
         persistDrawings(chart, symbolId);
       },
     }),
@@ -412,23 +430,43 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle>(function ChartCanvas(_,
     [attachOverlayCallbacks],
   );
 
+  const cancelPendingDrawing = useCallback(() => {
+    const chart = chartRef.current;
+    if (chart && pendingDrawingIdRef.current) {
+      chart.removeOverlay({ id: pendingDrawingIdRef.current });
+      pendingDrawingIdRef.current = null;
+    }
+    useBoardStore.getState().setActiveDrawingTool(null);
+  }, []);
+
   useImperativeHandle(
     ref,
     () => ({
       startDrawing: (overlayName: string) => {
         const chart = chartRef.current;
         if (!chart) return;
+        if (pendingDrawingIdRef.current) {
+          chart.removeOverlay({ id: pendingDrawingIdRef.current });
+          pendingDrawingIdRef.current = null;
+        }
         const symbolId = latestStateRef.current.activeSymbol.id;
-        chart.createOverlay(
+        const created = chart.createOverlay(
           attachOverlayCallbacks(symbolId, {
             name: overlayName,
             mode: latestStateRef.current.magnetMode ? 'weak_magnet' : 'normal',
           }),
         );
+        if (typeof created === 'string') {
+          pendingDrawingIdRef.current = created;
+        }
+      },
+      cancelDrawing: () => {
+        cancelPendingDrawing();
       },
       clearDrawings: () => {
         const chart = chartRef.current;
         if (!chart) return;
+        pendingDrawingIdRef.current = null;
         const symbolId = latestStateRef.current.activeSymbol.id;
         chart.removeOverlay({ groupId: DRAWING_GROUP_ID });
         persistDrawings(chart, symbolId);
@@ -445,8 +483,22 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle>(function ChartCanvas(_,
         link.click();
       },
     }),
-    [attachOverlayCallbacks],
+    [attachOverlayCallbacks, cancelPendingDrawing],
   );
+
+  // 按 ESC 取消当前未完成的画线工具
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const st = useBoardStore.getState();
+      if (st.searchModalOpen || st.strategyImportOpen) return;
+      if (pendingDrawingIdRef.current || st.activeDrawingTool) {
+        cancelPendingDrawing();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cancelPendingDrawing]);
 
   // 1. 初始化 KLineChart v10 实例与 DataLoader
   useEffect(() => {
@@ -480,36 +532,55 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle>(function ChartCanvas(_,
         const extHours = latestStateRef.current.extendedHours;
 
         const seq = type === 'init' ? ++requestSeqRef.current : requestSeqRef.current;
-        if (type === 'init') {
+        const cacheKey = `${symbolId}|${curInterval}|${extHours}`;
+        const cached =
+          type === 'init' &&
+          prefetchedInitRef.current &&
+          prefetchedInitRef.current.key === cacheKey &&
+          Date.now() - prefetchedInitRef.current.at < 3_000
+            ? prefetchedInitRef.current.response
+            : null;
+        if (cached) {
+          prefetchedInitRef.current = null;
+        }
+
+        if (type === 'init' && !cached) {
           setLoading(true);
           setError(null);
         }
 
         try {
-          const res = await fetchKlines({
-            market,
-            symbol: rawSymbol,
-            interval: curInterval,
-            before: type === 'forward' && timestamp ? timestamp : undefined,
-            limit: 260,
-            extendedHours: extHours,
-          });
+          const res =
+            cached ??
+            (await fetchKlines({
+              market,
+              symbol: rawSymbol,
+              interval: curInterval,
+              before: type === 'forward' && timestamp ? timestamp : undefined,
+              limit: 260,
+              extendedHours: extHours,
+            }));
 
           // 防止快速切换标的导致旧请求覆盖新图表
           if (seq !== requestSeqRef.current) return;
 
           const bars: KLineData[] = res.bars.map((b) => ({ ...b }));
 
-          // 如果上游返回了动态精度（如小币种），实时更新图表精度
+          // 如果上游返回了动态精度（如小币种/低价股），缓存首屏数据并切换精度，避免重复 HTTP 请求
           const latestBar = bars[bars.length - 1];
           if (type === 'init' && latestBar) {
             const bestPrecision =
               res.symbol.pricePrecision ??
               inferPrecisionFromPrice(latestBar.close, symbol.pricePrecision);
-            if (bestPrecision !== symbol.pricePrecision) {
+            if (
+              bestPrecision !== symbol.pricePrecision &&
+              bestPrecision !== latestStateRef.current.activeSymbol.pricePrecision
+            ) {
+              prefetchedInitRef.current = { key: cacheKey, response: res, at: Date.now() };
               useBoardStore
                 .getState()
                 .updateActiveSymbolMeta({ pricePrecision: bestPrecision });
+              return;
             }
             useBoardStore
               .getState()
@@ -731,7 +802,9 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle>(function ChartCanvas(_,
       return;
     }
 
-    const bars: BarData[] = rawList.map((b) => ({
+    // 后端策略单次最多计算最近 800 根 K 线，前端提前裁剪避免拖长历史后传输过大 JSON
+    const recentList = rawList.length > 800 ? rawList.slice(-800) : rawList;
+    const bars: BarData[] = recentList.map((b) => ({
       timestamp: b.timestamp,
       open: b.open,
       high: b.high,

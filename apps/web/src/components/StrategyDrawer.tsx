@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -23,6 +23,93 @@ const KIND_BADGE: Record<StrategyKind, { label: string; cls: string }> = {
   http_bridge: { label: 'Python桥', cls: 'bg-sky-500/15 text-sky-300' },
 };
 
+function clampNumber(val: number, min?: number, max?: number): number {
+  let out = val;
+  if (typeof min === 'number') out = Math.max(min, out);
+  if (typeof max === 'number') out = Math.min(max, out);
+  return out;
+}
+
+function NumericParamInput({
+  value,
+  min,
+  max,
+  step,
+  onCommit,
+}: {
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onCommit: (next: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const commitNow = (raw: string) => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setDraft(String(value));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(value));
+      return;
+    }
+    const clamped = clampNumber(parsed, min, max);
+    setDraft(String(clamped));
+    if (clamped !== value) {
+      onCommit(clamped);
+    }
+  };
+
+  return (
+    <input
+      type="number"
+      value={draft}
+      min={min}
+      max={max}
+      step={step ?? 1}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        if (timerRef.current) clearTimeout(timerRef.current);
+        if (raw.trim() === '') return;
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed)) return;
+        if (typeof min === 'number' && parsed < min) return;
+        if (typeof max === 'number' && parsed > max) return;
+        timerRef.current = setTimeout(() => {
+          timerRef.current = null;
+          onCommit(parsed);
+        }, 280);
+      }}
+      onBlur={() => commitNow(draft)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          commitNow(draft);
+        }
+      }}
+      className="tabular-nums w-20 rounded border border-[#2a3347] bg-[#161c2c] px-2 py-0.5 text-right font-mono text-[11px] text-[#e2e8f0] outline-none focus:border-[#2962ff]"
+    />
+  );
+}
+
 export function StrategyDrawer() {
   const open = useBoardStore((s) => s.strategyPanelOpen);
   const setOpen = useBoardStore((s) => s.setStrategyPanelOpen);
@@ -39,25 +126,30 @@ export function StrategyDrawer() {
   const [expandedId, setExpandedId] = useState<string | null>('builtin:chanlun');
   const [previewCodeMeta, setPreviewCodeMeta] = useState<StrategyMeta | null>(null);
   const [reloading, setReloading] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   if (!open) return null;
 
   const handleReloadLocal = async () => {
     setReloading(true);
+    setActionError(null);
     try {
       const next = await reloadLocalStrategies();
       setStrategies(next);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : '热重载本地插件失败');
     } finally {
       setReloading(false);
     }
   };
 
   const handleDelete = async (id: string) => {
+    setActionError(null);
     try {
       const next = await deleteCustomStrategy(id);
       setStrategies(next);
-    } catch {
-      // ignore
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : '移除策略失败');
     }
   };
 
@@ -102,6 +194,19 @@ export function StrategyDrawer() {
           <FolderSync className={`h-3.5 w-3.5 ${reloading ? 'animate-spin' : ''}`} />
         </button>
       </div>
+
+      {/* 操作报错提示 */}
+      {actionError && (
+        <div className="mx-2.5 mt-2 flex items-center justify-between gap-2 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300">
+          <span className="truncate">{actionError}</span>
+          <button
+            onClick={() => setActionError(null)}
+            className="shrink-0 text-rose-300/80 hover:text-white"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
 
       {/* 插件列表 */}
       <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
@@ -277,19 +382,12 @@ export function StrategyDrawer() {
                         className="flex items-center justify-between gap-2"
                       >
                         <span className="text-[#cbd5e1]">{field.label}</span>
-                        <input
-                          type="number"
+                        <NumericParamInput
                           value={Number(currentVal)}
                           min={field.min}
                           max={field.max}
-                          step={field.step ?? 1}
-                          onChange={(e) => {
-                            const n = Number(e.target.value);
-                            if (Number.isFinite(n)) {
-                              setStrategyParam(meta.id, field.key, n);
-                            }
-                          }}
-                          className="tabular-nums w-20 rounded border border-[#2a3347] bg-[#161c2c] px-2 py-0.5 text-right font-mono text-[11px] text-[#e2e8f0] outline-none focus:border-[#2962ff]"
+                          step={field.step}
+                          onCommit={(n) => setStrategyParam(meta.id, field.key, n)}
                         />
                       </div>
                     );

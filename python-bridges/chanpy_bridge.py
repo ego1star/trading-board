@@ -55,12 +55,14 @@ def analyze(req: AnalyzeRequest):
             detail="请先安装 czsc: pip install czsc（或按此返回格式替换为你本地的 Vespa314/chan.py）",
         ) from exc
 
+    freq_4h = getattr(Freq, "F240", None) or getattr(Freq, "H4", None) or Freq.F60
     freq_map = {
         "1m": Freq.F1,
         "5m": Freq.F5,
         "15m": Freq.F15,
         "30m": Freq.F30,
         "1h": Freq.F60,
+        "4h": freq_4h,
         "1d": Freq.D,
         "1w": Freq.W,
     }

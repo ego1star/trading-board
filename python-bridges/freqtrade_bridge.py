@@ -45,12 +45,6 @@ class AnalyzeRequest(BaseModel):
     bars: list[BarInput]
 
 
-class _MinimalIStrategyFallback:
-    """当环境未安装完整 freqtrade 包时，提供兼容基类给轻量纯 Pandas 策略使用。"""
-
-    timeframe = "15m"
-
-
 def load_strategy_instance(file_path: str):
     if not file_path or not os.path.exists(file_path):
         return None

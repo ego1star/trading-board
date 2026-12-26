@@ -1,8 +1,10 @@
 import type { Server as HttpServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
+  INTERVAL_META,
   parseSymbolId,
   type ClientWsMessage,
+  type IntervalKey,
   type MarketType,
   type ServerWsMessage,
 } from '@trading-board/shared';
@@ -12,6 +14,66 @@ interface ClientState {
   ws: WebSocket;
   barUnsubs: Map<string, () => void>;
   tickerIds: Set<string>;
+}
+
+function isValidMarket(v: unknown): v is MarketType {
+  return v === 'crypto' || v === 'us_stock';
+}
+
+function isValidInterval(v: unknown): v is IntervalKey {
+  return typeof v === 'string' && v in INTERVAL_META;
+}
+
+function normalizeSymbol(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const trimmed = v.trim().toUpperCase();
+  if (!trimmed || trimmed.length > 32) return null;
+  return trimmed;
+}
+
+export function validateClientWsMessage(raw: unknown): ClientWsMessage | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const msg = raw as Record<string, unknown>;
+
+  if (msg.type === 'ping') {
+    const ts = typeof msg.ts === 'number' && Number.isFinite(msg.ts) ? msg.ts : Date.now();
+    return { type: 'ping', ts };
+  }
+
+  if (msg.type === 'subscribe_bar') {
+    if (!isValidMarket(msg.market) || !isValidInterval(msg.interval)) return null;
+    const symbol = normalizeSymbol(msg.symbol);
+    if (!symbol) return null;
+    return {
+      type: 'subscribe_bar',
+      market: msg.market,
+      symbol,
+      interval: msg.interval,
+      extendedHours: Boolean(msg.extendedHours),
+    };
+  }
+
+  if (msg.type === 'unsubscribe_bar') {
+    if (!isValidMarket(msg.market) || !isValidInterval(msg.interval)) return null;
+    const symbol = normalizeSymbol(msg.symbol);
+    if (!symbol) return null;
+    return {
+      type: 'unsubscribe_bar',
+      market: msg.market,
+      symbol,
+      interval: msg.interval,
+    };
+  }
+
+  if (msg.type === 'subscribe_tickers') {
+    if (!Array.isArray(msg.ids)) return null;
+    const ids = msg.ids
+      .filter((id): id is string => typeof id === 'string' && parseSymbolId(id) !== null)
+      .slice(0, 60);
+    return { type: 'subscribe_tickers', ids };
+  }
+
+  return null;
 }
 
 export class MarketWsHub {
@@ -34,12 +96,19 @@ export class MarketWsHub {
       this.clients.set(ws, state);
 
       ws.on('message', (raw) => {
+        let parsed: unknown;
         try {
-          const msg = JSON.parse(raw.toString()) as ClientWsMessage;
-          this.handleMessage(state, msg);
+          parsed = JSON.parse(raw.toString());
         } catch {
           this.send(ws, { type: 'error', message: 'Invalid JSON payload' });
+          return;
         }
+        const msg = validateClientWsMessage(parsed);
+        if (!msg) {
+          this.send(ws, { type: 'error', message: 'Invalid WebSocket message schema' });
+          return;
+        }
+        this.handleMessage(state, msg);
       });
 
       ws.on('close', () => {
@@ -68,7 +137,7 @@ export class MarketWsHub {
     }
 
     if (msg.type === 'subscribe_bar') {
-      const symbol = msg.symbol.toUpperCase();
+      const symbol = msg.symbol;
       const key = `${msg.market}|${symbol}|${msg.interval}`;
       // 如果重复订阅，先取消旧的
       state.barUnsubs.get(key)?.();
@@ -94,14 +163,14 @@ export class MarketWsHub {
     }
 
     if (msg.type === 'unsubscribe_bar') {
-      const key = `${msg.market}|${msg.symbol.toUpperCase()}|${msg.interval}`;
+      const key = `${msg.market}|${msg.symbol}|${msg.interval}`;
       state.barUnsubs.get(key)?.();
       state.barUnsubs.delete(key);
       return;
     }
 
     if (msg.type === 'subscribe_tickers') {
-      state.tickerIds = new Set(msg.ids.slice(0, 60));
+      state.tickerIds = new Set(msg.ids);
       // 订阅后立即推一次最新报价，避免首屏等待
       this.pushTickersToClient(state).catch(() => {});
     }

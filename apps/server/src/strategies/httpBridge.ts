@@ -3,6 +3,7 @@ import type {
   StrategyAnalysisResult,
   StrategyParamValues,
 } from '@trading-board/shared';
+import { validateBridgeUrl } from '../config.js';
 import type { StrategyExecutionContext } from './types.js';
 
 export async function runHttpBridgeStrategy(
@@ -14,8 +15,9 @@ export async function runHttpBridgeStrategy(
   ctx: StrategyExecutionContext,
 ): Promise<StrategyAnalysisResult> {
   const t0 = performance.now();
+  const safeUrl = validateBridgeUrl(endpointUrl).toString();
 
-  const res = await fetch(endpointUrl, {
+  const res = await fetch(safeUrl, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

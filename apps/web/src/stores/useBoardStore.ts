@@ -391,11 +391,21 @@ export const useBoardStore = create<BoardState>()(
       setStrategies: (strategies) =>
         set((state) => {
           const validIds = new Set(strategies.map((s) => s.id));
+          const nextParams: Record<string, StrategyParamValues> = {};
+          for (const [k, v] of Object.entries(state.strategyParams)) {
+            if (validIds.has(k)) nextParams[k] = v;
+          }
+          const nextResults: Record<string, StrategyAnalysisResult> = {};
+          for (const [k, v] of Object.entries(state.strategyResults)) {
+            if (validIds.has(k)) nextResults[k] = v;
+          }
           return {
             strategies,
             enabledStrategyIds: state.enabledStrategyIds.filter((id) =>
               validIds.has(id),
             ),
+            strategyParams: nextParams,
+            strategyResults: nextResults,
           };
         }),
       toggleStrategyEnabled: (id) =>
