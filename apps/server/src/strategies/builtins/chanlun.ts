@@ -417,36 +417,101 @@ function detectBuySellPoints(
       textColor: '#ffffff',
       shape: 'tag',
       group: 'bsp',
+      signal: isBuy ? 'buy' : 'sell',
     });
   };
 
   for (const zs of zss) {
-    const leaveIdx = zs.endBiIdx + 1;
+    const enterBi = bis[zs.enterBiIdx];
+    const b1 = bis[zs.startBiIdx]!;
+    const b2 = bis[zs.startBiIdx + 1]!;
+    const b3 = bis[zs.startBiIdx + 2]!;
+    const coreDd = Math.min(b1.low, b2.low, b3.low);
+    const coreGg = Math.max(b1.high, b2.high, b3.high);
+
+    // 1. 检测中枢延伸过程中向下/向上创极值且 MACD 背驰的 1B/2B 与 1S/2S
+    let found1B = false;
+    let found1S = false;
+    let runningLow = coreDd;
+    let runningHigh = coreGg;
+
+    for (let k = zs.startBiIdx + 3; k <= zs.endBiIdx; k++) {
+      const bi = bis[k];
+      if (!bi) continue;
+
+      if (!found1B && bi.direction === 'down' && bi.low < zs.zd && bi.low < runningLow) {
+        runningLow = bi.low;
+        const refArea =
+          enterBi && enterBi.direction === 'down' && enterBi.macdArea > 0
+            ? enterBi.macdArea
+            : bis[k - 2]?.macdArea ?? 0;
+
+        if (refArea > 0 && bi.macdArea < refArea * 0.92) {
+          found1B = true;
+          addMarker(k, '1B 一买', true, '#089981');
+
+          const secondPullback = bis[k + 2];
+          if (
+            secondPullback &&
+            secondPullback.direction === 'down' &&
+            secondPullback.low > bi.low
+          ) {
+            addMarker(k + 2, '2B 二买', true, '#10b981');
+          }
+        }
+      }
+
+      if (!found1S && bi.direction === 'up' && bi.high > zs.zg && bi.high > runningHigh) {
+        runningHigh = bi.high;
+        const refArea =
+          enterBi && enterBi.direction === 'up' && enterBi.macdArea > 0
+            ? enterBi.macdArea
+            : bis[k - 2]?.macdArea ?? 0;
+
+        if (refArea > 0 && bi.macdArea < refArea * 0.92) {
+          found1S = true;
+          addMarker(k, '1S 一卖', false, '#f23645');
+
+          const secondBounce = bis[k + 2];
+          if (
+            secondBounce &&
+            secondBounce.direction === 'up' &&
+            secondBounce.high < bi.high
+          ) {
+            addMarker(k + 2, '2S 二卖', false, '#ef4444');
+          }
+        }
+      }
+    }
+
+    // 2. 检测中枢末笔离开 (zs.endBiIdx) 及其不回中枢的回踩/反抽笔 (zs.endBiIdx + 1)
+    const leaveIdx = zs.endBiIdx;
     const leaveBi = bis[leaveIdx];
     if (!leaveBi) continue;
 
-    const enterBi = bis[zs.enterBiIdx];
     const retestBi = bis[leaveIdx + 1];
 
     // 向下离开中枢下沿 ZD
     if (leaveBi.direction === 'down' && leaveBi.low < zs.zd) {
-      // 1B（一买）：向下离开创新低或跌破中枢下沿 + MACD 绿柱面积背驰
-      const refArea =
-        enterBi && enterBi.direction === 'down' && enterBi.macdArea > 0
-          ? enterBi.macdArea
-          : bis[zs.endBiIdx - 1]?.macdArea ?? 0;
+      if (!found1B) {
+        // 1B（一买）：向下离开跌破中枢下沿 + MACD 绿柱面积背驰
+        const refArea =
+          enterBi && enterBi.direction === 'down' && enterBi.macdArea > 0
+            ? enterBi.macdArea
+            : bis[leaveIdx - 2]?.macdArea ?? 0;
 
-      if (refArea > 0 && leaveBi.macdArea < refArea * 0.92) {
-        addMarker(leaveIdx, '1B 一买', true, '#089981');
+        if (refArea > 0 && leaveBi.macdArea < refArea * 0.92) {
+          addMarker(leaveIdx, '1B 一买', true, '#089981');
 
-        // 2B（二买）：1B 后反弹一笔再回调一笔不破 1B 低点
-        const secondPullback = bis[leaveIdx + 2];
-        if (
-          secondPullback &&
-          secondPullback.direction === 'down' &&
-          secondPullback.low > leaveBi.low
-        ) {
-          addMarker(leaveIdx + 2, '2B 二买', true, '#10b981');
+          // 2B（二买）：1B 后反弹一笔再回调一笔不破 1B 低点
+          const secondPullback = bis[leaveIdx + 2];
+          if (
+            secondPullback &&
+            secondPullback.direction === 'down' &&
+            secondPullback.low > leaveBi.low
+          ) {
+            addMarker(leaveIdx + 2, '2B 二买', true, '#10b981');
+          }
         }
       }
 
@@ -458,23 +523,25 @@ function detectBuySellPoints(
 
     // 向上离开中枢上沿 ZG
     if (leaveBi.direction === 'up' && leaveBi.high > zs.zg) {
-      // 1S（一卖）：向上离开创新高或突破中枢上沿 + MACD 红柱面积背驰
-      const refArea =
-        enterBi && enterBi.direction === 'up' && enterBi.macdArea > 0
-          ? enterBi.macdArea
-          : bis[zs.endBiIdx - 1]?.macdArea ?? 0;
+      if (!found1S) {
+        // 1S（一卖）：向上离开突破中枢上沿 + MACD 红柱面积背驰
+        const refArea =
+          enterBi && enterBi.direction === 'up' && enterBi.macdArea > 0
+            ? enterBi.macdArea
+            : bis[leaveIdx - 2]?.macdArea ?? 0;
 
-      if (refArea > 0 && leaveBi.macdArea < refArea * 0.92) {
-        addMarker(leaveIdx, '1S 一卖', false, '#f23645');
+        if (refArea > 0 && leaveBi.macdArea < refArea * 0.92) {
+          addMarker(leaveIdx, '1S 一卖', false, '#f23645');
 
-        // 2S（二卖）：1S 后下跌一笔再反弹不破 1S 高点
-        const secondBounce = bis[leaveIdx + 2];
-        if (
-          secondBounce &&
-          secondBounce.direction === 'up' &&
-          secondBounce.high < leaveBi.high
-        ) {
-          addMarker(leaveIdx + 2, '2S 二卖', false, '#ef4444');
+          // 2S（二卖）：1S 后下跌一笔再反弹不破 1S 高点
+          const secondBounce = bis[leaveIdx + 2];
+          if (
+            secondBounce &&
+            secondBounce.direction === 'up' &&
+            secondBounce.high < leaveBi.high
+          ) {
+            addMarker(leaveIdx + 2, '2S 二卖', false, '#ef4444');
+          }
         }
       }
 
@@ -485,6 +552,7 @@ function detectBuySellPoints(
     }
   }
 
+  markers.sort((a, b) => a.timestamp - b.timestamp);
   return markers;
 }
 
