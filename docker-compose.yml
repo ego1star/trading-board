@@ -1,0 +1,33 @@
+services:
+  trading-board:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: trading-board
+    restart: unless-stopped
+    ports:
+      - "${PORT:-4100}:4100"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - PORT=4100
+    volumes:
+      # 宿主机直接增删 .mjs 策略插件，点击界面刷新即热加载
+      - ./strategies:/app/strategies
+      # 持久化导入的 Pine Script 与外部策略桥配置
+      - ./data:/app/data
+
+  # ===== 可选：Python 开源策略桥（Freqtrade / CZSC / chan.py） =====
+  # 如需运行 Python 策略，取消以下注释并在前端注册 http://python-bridge:8001/analyze
+  # python-bridge:
+  #   image: python:3.11-slim
+  #   working_dir: /bridges
+  #   restart: unless-stopped
+  #   volumes:
+  #     - ./python-bridges:/bridges
+  #   command: >
+  #     sh -c "pip install -q -r requirements.txt &&
+  #     uvicorn freqtrade_bridge:app --host 0.0.0.0 --port 8001"

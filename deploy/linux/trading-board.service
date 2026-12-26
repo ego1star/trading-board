@@ -1,0 +1,21 @@
+[Unit]
+Description=TradingBoard Market Charting & Pluggable Strategy Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/trading-board
+Environment=NODE_ENV=production
+Environment=HOST=0.0.0.0
+Environment=PORT=4100
+EnvironmentFile=-/opt/trading-board/.env
+ExecStart=/usr/bin/node /opt/trading-board/apps/server/dist/index.js
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
